@@ -1,0 +1,19 @@
+minimumReleaseAge: 10080
+
+minimumReleaseAgeExclude:
+  - '@beehivesud/*'
+
+onlyBuiltDependencies:
+  - '@prisma/engines'
+  - argon2
+  - esbuild
+  - prisma
+  - sharp
+  - unrs-resolver
+
+trustPolicy: no-downgrade
+
+trustPolicyExclude:
+  - pdf-parse
+  - '@langchain/*'
+  - langsmith

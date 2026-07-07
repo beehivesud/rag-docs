@@ -1,0 +1,17 @@
+# Dependencies & build output
+node_modules
+.next
+out
+build
+coverage
+
+# Generated code
+src/generated
+
+# Lockfiles & compiler artifacts
+pnpm-lock.yaml
+*.tsbuildinfo
+
+# Misc
+.vercel
+public

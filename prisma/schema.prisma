@@ -1,0 +1,150 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model user {
+  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email         String          @unique
+  emailVerified Boolean         @default(false)
+  name          String?         @db.VarChar(60)
+  image         String?
+  role          role_type       @default(user)
+  createdAt     DateTime        @default(now()) @db.Timestamp(6)
+  updatedAt     DateTime        @updatedAt @db.Timestamp(6)
+  sessions      session[]
+  accounts      account[]
+  documents     documents[]
+  conversations conversations[]
+}
+
+model session {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  expiresAt DateTime @db.Timestamp(6)
+  token     String   @unique
+  ipAddress String?
+  userAgent String?
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamp(6)
+  updatedAt DateTime @updatedAt @db.Timestamp(6)
+  user      user     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model account {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId             String
+  providerId            String
+  userId                String    @db.Uuid
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamp(6)
+  refreshTokenExpiresAt DateTime? @db.Timestamp(6)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamp(6)
+  updatedAt             DateTime  @updatedAt @db.Timestamp(6)
+  user                  user      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model verification {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamp(6)
+  createdAt  DateTime @default(now()) @db.Timestamp(6)
+  updatedAt  DateTime @updatedAt @db.Timestamp(6)
+}
+
+model jwks {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  publicKey  String
+  privateKey String
+  createdAt  DateTime  @default(now()) @db.Timestamp(6)
+  expiresAt  DateTime? @db.Timestamp(6)
+}
+
+// ─── RAG ─────────────────────────────────────────────────────────────────────
+// Documenti caricati dall'utente, i loro chunk embeddati (pgvector) e le
+// conversazioni della chat. Tutto è legato a `user` (Better Auth): il retrieval
+// è SEMPRE filtrato per user_id.
+
+model documents {
+  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id     String            @db.Uuid
+  filename    String
+  mime_type   String?
+  extractor   String? // "local" | "mistral-ocr" — quale estrattore ha prodotto il markdown
+  status      String            @default("pending") // pending | processing | ready | failed
+  error       String?
+  chunk_count Int               @default(0)
+  created_at  DateTime          @default(now()) @db.Timestamp(6)
+  user        user              @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  chunks      document_chunks[]
+  scopedIn    conversation_documents[]
+
+  @@index([user_id])
+}
+
+model document_chunks {
+  id          String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  document_id String                       @db.Uuid
+  user_id     String                       @db.Uuid // denormalizzato: filtro rapido per utente nella similarity search
+  chunk_index Int
+  content     String
+  embedding   Unsupported("vector(1024)")?
+  created_at  DateTime                     @default(now()) @db.Timestamp(6)
+  documents   documents                    @relation(fields: [document_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id])
+  @@index([document_id])
+}
+
+model conversations {
+  id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id    String     @db.Uuid
+  title      String?
+  created_at DateTime   @default(now()) @db.Timestamp(6)
+  updated_at DateTime   @default(now()) @updatedAt @db.Timestamp(6)
+  user       user       @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  messages   messages[]
+  documents  conversation_documents[]
+
+  @@index([user_id])
+}
+
+// Scope di una conversazione: i documenti su cui il retrieval è ristretto.
+// Nessuna riga per una conversazione = nessun filtro (cerca su tutti i doc
+// dell'utente). Join table invece di uuid[] per l'integrità referenziale:
+// cancellare un documento rimuove in cascata i suoi riferimenti nello scope.
+model conversation_documents {
+  conversation_id String        @db.Uuid
+  document_id     String        @db.Uuid
+  created_at      DateTime      @default(now()) @db.Timestamp(6)
+  conversation    conversations @relation(fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  document        documents     @relation(fields: [document_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([conversation_id, document_id])
+  @@index([document_id])
+}
+
+model messages {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversation_id String        @db.Uuid
+  role            String // "user" | "assistant"
+  content         String
+  sources         Json? // chunk citati nella risposta (id, filename, similarity)
+  created_at      DateTime      @default(now()) @db.Timestamp(6)
+  conversations   conversations @relation(fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([conversation_id])
+}
+
+enum role_type {
+  user
+  admin
+}

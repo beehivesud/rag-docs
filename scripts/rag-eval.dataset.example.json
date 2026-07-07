@@ -1,0 +1,14 @@
+[
+  {
+    "question": "Qual è la penale prevista per il recesso anticipato?",
+    "expectedFilenames": ["contratto-fornitura.pdf"]
+  },
+  {
+    "question": "Entro quanti giorni va inviata la disdetta?",
+    "expectedFilenames": ["contratto-fornitura.pdf", "condizioni-generali.pdf"]
+  },
+  {
+    "question": "Qual è il fatturato del terzo trimestre?",
+    "expectedFilenames": ["report-q3.pdf"]
+  }
+]
