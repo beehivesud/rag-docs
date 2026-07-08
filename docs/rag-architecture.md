@@ -59,7 +59,11 @@ minScore: minSimilarity, ef: efSearch, filter })`. The `filter` ALWAYS pins `use
    limit) it falls back to vector order.** See the cost note below.
 4. **Generate** (`chat.ts` + route): `buildChatPrompt` builds the system prompt (strict "answer only
    from context" + citation format `[Fonte: <filename>]`) with the retrieved context, then
-   `streamText` streams the answer. The assistant message is persisted at end-of-stream.
+   `streamText` streams the answer via `createTextStreamResponse({ stream: result.textStream })`.
+   The assistant message is persisted in `streamText`'s `onEnd` callback; `result.consumeStream()`
+   (no await) removes backpressure so generation runs to completion — and the answer is persisted —
+   even if the client disconnects mid-stream. `textStream` (unlike `toTextStream`) propagates
+   mid-stream errors to the client.
 
 ## Multi-tenancy & security
 
@@ -98,7 +102,8 @@ Env vars: `MISTRAL_API_KEY` (required), `MISTRAL_CHAT_MODEL`, `MISTRAL_OCR_MODEL
   back to vector order. Disable with `RAG_RERANK=false`, or switch to a dedicated reranker
   (Cohere/ZeroEntropy = a single call) if latency matters.
 - **No Mastra Agent + `createVectorQueryTool` for chat.** The frontend reads sources from the
-  `X-RAG-Sources` response header, which must be written before the stream body; agentic (tool-driven)
+  `X-RAG-Sources` response header (URI-encoded JSON — header values must stay latin-1, filenames may
+  not be), which must be written before the stream body; agentic (tool-driven)
   retrieval happens _during_ streaming, so sources couldn't go in a header. Deterministic retrieval also
   **guarantees grounding** (the model can't skip retrieval). Direct `pgVector.query` is a documented
   Mastra pattern. Revisit if the app needs multi-hop retrieval or moves to in-band source streaming.

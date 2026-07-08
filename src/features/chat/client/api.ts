@@ -59,11 +59,12 @@ export const chatApi = {
     }
 
     const convId = response.headers.get('X-Conversation-Id') ?? conversationId ?? ''
+    // L'header è JSON URI-encoded (i valori degli header devono restare latin-1).
     const rawSources = response.headers.get('X-RAG-Sources')
     let sources: Source[] = []
     if (rawSources) {
       try {
-        sources = JSON.parse(rawSources)
+        sources = JSON.parse(decodeURIComponent(rawSources))
       } catch {
         sources = []
       }
