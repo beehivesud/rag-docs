@@ -3,7 +3,8 @@ import { embed } from 'ai'
 import { rerankWithScorer } from '@mastra/rag'
 import type { QueryResult } from '@mastra/core/vector'
 import { logger } from '@/_lib/logger'
-import { getEmbeddingModel, getRerankScorer, RAG_CONFIG } from './models'
+import { RAG_CONFIG } from './config'
+import { getEmbeddingModel, getRerankScorer } from './models'
 import { ensureIndex, getVectorStore } from './store'
 
 export interface RetrievedChunk {

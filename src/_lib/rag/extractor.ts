@@ -1,6 +1,6 @@
 import { Mistral } from '@mistralai/mistralai'
 import { logger } from '@/_lib/logger'
-import { RAG_CONFIG } from './models'
+import { RAG_CONFIG } from './config'
 
 export interface ExtractResult {
   /** Contenuto testuale del documento, in markdown quando possibile. */

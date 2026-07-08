@@ -49,7 +49,7 @@ language: Language.MARKDOWN, maxSize, overlap })`. `recursive` is used (not `mar
 
 ## Query pipeline (`/api/chat`)
 
-1. **Rewrite** (`rewrite.ts`): `condenseQuestion` folds a follow-up into a standalone question
+1. **Rewrite** (`rewrite.ts`): `rewriteQuestion` folds a follow-up into a standalone question
    (`generateText`, temperature 0). Best-effort — falls back to the original question on error.
 2. **Retrieve** (`retrieval.ts`): `embed` the query → `pgVector.query({ queryVector, topK: retrieveK,
 minScore: minSimilarity, ef: efSearch, filter })`. The `filter` ALWAYS pins `user_id` and,
@@ -57,7 +57,7 @@ minScore: minSimilarity, ef: efSearch, filter })`. The `filter` ALWAYS pins `use
 3. **Rerank (optional)**: if `RAG_RERANK !== 'false'` and there are more than `finalK` hits, the top
    `rerankInputK` are reranked with an LLM scorer and truncated to `finalK`. **On failure (e.g. rate
    limit) it falls back to vector order.** See the cost note below.
-4. **Generate** (`chat.ts` + route): `buildChatPrompt` builds the system prompt (strict "answer only
+4. **Generate** (`prompt.ts` + route): `buildChatPrompt` builds the system prompt (strict "answer only
    from context" + citation format `[Fonte: <filename>]`) with the retrieved context, then
    `streamText` streams the answer via `createTextStreamResponse({ stream: result.textStream })`.
    The assistant message is persisted in `streamText`'s `onEnd` callback; `result.consumeStream()`
@@ -75,7 +75,7 @@ minScore: minSimilarity, ef: efSearch, filter })`. The `filter` ALWAYS pins `use
 - `store.ts` opens a **second `pg` pool** (separate from Prisma) against the pooled Neon endpoint
   (`DATABASE_URL`), `max: 5`. Keep the pool small to stay within Neon connection limits.
 
-## Configuration (`RAG_CONFIG` in `models.ts`)
+## Configuration (`RAG_CONFIG` in `config.ts`)
 
 | Key                                         | Default                                        | Notes                                                           |
 | ------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------- |

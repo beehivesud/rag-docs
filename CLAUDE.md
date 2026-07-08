@@ -62,7 +62,7 @@ Request flow: route handler → auth guard → Zod validation → service → re
 Retrieval-Augmented Generation chat over user-uploaded documents. Stack: **Mastra** (`@mastra/rag` chunking, `@mastra/pg` `PgVector` store), **Vercel AI SDK** (`@ai-sdk/mistral`), **Mistral** (chat, embeddings, OCR). All code in `src/_lib/rag/`.
 
 - **Ingest** (`ingestDocument`, run in `after()` from the upload route): extraction (`extractor.ts` — PDF → Mistral OCR with pdf-parse fallback; text/markdown/csv → UTF-8) → chunking (`chunking.ts` — `recursive` markdown-aware) → embeddings (`embedMany`) → `upsert` into the `doc_chunks` HNSW index (`store.ts`, dim 1024). Idempotent via `deleteFilter`.
-- **Query** (`/api/chat`): follow-up rewrite (`rewrite.ts`) → vector retrieval filtered by `user_id` + optional conversation scope, optional LLM reranking (`retrieval.ts`) → prompt + context (`chat.ts`) → `streamText`.
+- **Query** (`/api/chat`): follow-up rewrite (`rewrite.ts`) → vector retrieval filtered by `user_id` + optional conversation scope, optional LLM reranking (`retrieval.ts`) → prompt + context (`prompt.ts`) → `streamText`.
 - **Multi-tenancy (critical)**: every retrieval ALWAYS filters by `user_id` (vector-store metadata), enforced server-side. Chunks live in the Mastra-managed vector store, NOT in Prisma. Chat sources are returned in the `X-RAG-Sources` response header, so retrieval is deterministic and precedes streaming (no Mastra Agent / vector-query tool).
 
 Full details, design decisions, and trade-offs (dropped hybrid/FTS, reranking cost, why not Workflows/Memory): `docs/rag-architecture.md`.

@@ -1,7 +1,7 @@
 import 'server-only'
 import { PgVector } from '@mastra/pg'
 import { logger } from '@/_lib/logger'
-import { RAG_CONFIG } from './models'
+import { RAG_CONFIG } from './config'
 
 /**
  * Vector store pgvector gestito da Mastra. Apre un proprio pool `pg` verso lo

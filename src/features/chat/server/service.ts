@@ -4,7 +4,7 @@ import { logger } from '@/_lib/logger'
 import { NotFoundError } from '@beehivesud/beehive-utils/server'
 import {
   buildChatPrompt,
-  condenseQuestion,
+  rewriteQuestion,
   retrieveChunks,
   RAG_CONFIG,
   type HistoryMessage,
@@ -65,7 +65,7 @@ export const chatService = {
     // I follow-up ("e nel secondo caso?") producono query di ricerca inutili: se
     // c'è storico la domanda viene prima riscritta in forma autonoma. Al modello
     // di chat arriva comunque la domanda originale (ha lo storico).
-    const searchQuery = await condenseQuestion(message, history)
+    const searchQuery = await rewriteQuestion(message, history)
 
     // Scope della conversazione: documentIds presente lo (ri)imposta, altrimenti
     // si usa quello salvato. Vuoto = ricerca su tutti i documenti dell'utente.

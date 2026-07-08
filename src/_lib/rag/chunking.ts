@@ -1,5 +1,5 @@
 import { MDocument, Language } from '@mastra/rag'
-import { RAG_CONFIG } from './models'
+import { RAG_CONFIG } from './config'
 
 /**
  * Divide il markdown in chunk con la strategia `recursive` di Mastra applicata al

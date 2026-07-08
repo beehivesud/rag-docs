@@ -1,8 +1,9 @@
 import 'server-only'
 import { generateText } from 'ai'
 import { logger } from '@/_lib/logger'
-import { getLanguageModel, RAG_CONFIG } from './models'
-import type { HistoryMessage } from './chat'
+import { RAG_CONFIG } from './config'
+import { getLanguageModel } from './models'
+import type { HistoryMessage } from './prompt'
 
 const REWRITE_SYSTEM_PROMPT = `Riscrivi l'ultima domanda dell'utente come domanda autonoma e autosufficiente, risolvendo pronomi e riferimenti impliciti con l'aiuto della conversazione precedente.
 
@@ -18,12 +19,12 @@ const MAX_REWRITE_TURNS = 6
 const MAX_TURN_CHARS = 500
 
 /**
- * Condensa una domanda di follow-up in una domanda autonoma prima del
+ * Riscrive una domanda di follow-up come domanda autonoma prima del
  * retrieval: "e nel secondo caso?" produce un embedding inutile, la versione
  * riscritta no. Best-effort: con storico vuoto o in caso di errore restituisce
  * la domanda originale — il retrieval non si blocca mai per la riscrittura.
  */
-export async function condenseQuestion(
+export async function rewriteQuestion(
   question: string,
   history: HistoryMessage[],
 ): Promise<string> {
