@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "db:seed": "tsx prisma/seed.ts",
     "rag:eval": "tsx --conditions=react-server scripts/rag-eval.ts",
+    "rag:reingest": "tsx --conditions=react-server scripts/reingest.ts",
     "postinstall": "prisma generate",
     "prepare": "husky",
     "doctor": "npx react-doctor@latest"
@@ -31,11 +32,13 @@
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@ai-sdk/mistral": "^4.0.2",
     "@beehivesud/beehive-utils": "latest",
     "@hookform/resolvers": "^5.2.2",
-    "@langchain/core": "^0.3.66",
-    "@langchain/mistralai": "^0.2.1",
-    "@langchain/textsplitters": "^0.1.0",
+    "@mastra/core": "^1.48.0",
+    "@mastra/pg": "^1.14.3",
+    "@mastra/rag": "^2.4.0",
+    "@mistralai/mistralai": "^2.3.0",
     "@prisma/adapter-pg": "^7.4.1",
     "@prisma/client": "^7.4.1",
     "@radix-ui/react-avatar": "^1.1.11",
@@ -48,6 +51,7 @@
     "@radix-ui/react-tooltip": "^1.2.8",
     "@tanstack/react-query": "^5.90.12",
     "@tanstack/react-query-devtools": "^5.91.1",
+    "ai": "^7.0.9",
     "argon2": "^0.44.0",
     "better-auth": "^1.4.18",
     "class-variance-authority": "^0.7.1",

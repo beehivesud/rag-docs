@@ -2,6 +2,16 @@ import type { NextConfig } from 'next'
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  // Pacchetti Node-only usati dal RAG (vector store Mastra + driver pg + tokenizer):
+  // vanno esterni al bundle server, non impacchettati da webpack/turbopack.
+  serverExternalPackages: [
+    '@mastra/core',
+    '@mastra/rag',
+    '@mastra/pg',
+    '@mistralai/mistralai',
+    'pg',
+    'pgvector',
+  ],
   async headers() {
     return [
       {
