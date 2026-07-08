@@ -74,8 +74,8 @@ async function main(): Promise<void> {
   console.log(`\nrecall@${RAG_CONFIG.finalK}: ${recall}% (${hits}/${dataset.length})`)
   console.log(`MRR: ${(mrrSum / dataset.length).toFixed(3)}`)
   console.log(
-    `config: chunkSize=${RAG_CONFIG.chunkSize} overlap=${RAG_CONFIG.chunkOverlap} ` +
-      `retrieveK=${RAG_CONFIG.retrieveK} minSimilarity=${RAG_CONFIG.minSimilarity} rrfK=${RAG_CONFIG.rrfK}`,
+    `config: chunkMaxSize=${RAG_CONFIG.chunkMaxSize} overlap=${RAG_CONFIG.chunkOverlap} ` +
+      `retrieveK=${RAG_CONFIG.retrieveK} minSimilarity=${RAG_CONFIG.minSimilarity} efSearch=${RAG_CONFIG.efSearch}`,
   )
 }
 

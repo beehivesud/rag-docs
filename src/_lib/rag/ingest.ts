@@ -1,6 +1,8 @@
+import { embedMany } from 'ai'
 import { logger } from '@/_lib/logger'
 import { prisma } from '@/_lib/utils/db'
-import { getEmbeddings, RAG_CONFIG } from './models'
+import { getEmbeddingModel, RAG_CONFIG } from './models'
+import { ensureIndex, getVectorStore } from './store'
 import { extractDocument } from './extractor'
 import { chunkMarkdown } from './chunking'
 
@@ -12,28 +14,19 @@ export interface IngestInput {
   mimeType: string
 }
 
-/** Formatta un embedding come literal pgvector: [v1,v2,...] */
-function toVectorLiteral(embedding: number[]): string {
-  return `[${embedding.join(',')}]`
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
 /**
  * Pipeline completa di ingest per un documento già creato (status "pending"):
  * estrazione → chunking → embedding (a batch, con throttling per il free tier)
- * → inserimento dei chunk con relativo vettore. Aggiorna lo stato del documento
+ * → upsert dei chunk nel vector store Mastra. Aggiorna lo stato del documento
  * a "ready" o "failed". Non solleva: l'errore viene persistito su documents.error.
+ *
+ * È idempotente: elimina prima i vettori già presenti per questo documento, così
+ * un re-ingest sostituisce (non duplica) i chunk.
  */
 export async function ingestDocument(input: IngestInput): Promise<void> {
   const { documentId, userId, buffer, filename, mimeType } = input
   const t0 = Date.now()
-  logger.info('[rag:ingest] start', {
-    documentId,
-    filename,
-    mimeType,
-    bytes: buffer.length,
-  })
+  logger.info('[rag:ingest] start', { documentId, filename, mimeType, bytes: buffer.length })
 
   try {
     await prisma.documents.update({
@@ -64,58 +57,44 @@ export async function ingestDocument(input: IngestInput): Promise<void> {
       ms: Date.now() - tChunk,
     })
 
-    // Fase 3 — embedding (a batch) + inserimento vettori.
-    // Si procede a batch invece di un chunk alla volta per ridurre il numero di
-    // chiamate all'API di embedding (più economico e più veloce).
+    // Fase 3 — embedding + upsert.
+    // embedMany gestisce internamente il batching verso l'API; maxParallelCalls:1
+    // serializza le richieste e maxRetries assorbe i 429 con backoff (free tier),
+    // senza throttling manuale.
     const tEmbed = Date.now()
-    const embedder = getEmbeddings()
-    const totalBatches = Math.ceil(chunks.length / RAG_CONFIG.embedBatchSize)
-    let inserted = 0
+    const store = getVectorStore()
+    await ensureIndex()
 
-    for (let start = 0; start < chunks.length; start += RAG_CONFIG.embedBatchSize) {
-      const batchNo = Math.floor(start / RAG_CONFIG.embedBatchSize) + 1
-      const batch = chunks.slice(start, start + RAG_CONFIG.embedBatchSize)
+    const { embeddings } = await embedMany({
+      model: getEmbeddingModel(),
+      values: chunks,
+      maxParallelCalls: 1,
+      maxRetries: 5,
+    })
 
-      // Una sola chiamata converte l'intero batch di testi nei rispettivi vettori.
-      const tBatch = Date.now()
-      const vectors = await embedder.embedDocuments(batch)
-      logger.debug('[rag:ingest] embedding batch', {
-        documentId,
-        batch: `${batchNo}/${totalBatches}`,
-        size: batch.length,
-        dim: vectors[0]?.length,
-        ms: Date.now() - tBatch,
-      })
-
-      // Persistenza chunk↔vettore. $executeRaw (non l'ORM) perché il tipo `vector`
-      // di pgvector non è nativo in Prisma: il literal viene castato a ::vector.
-      // chunk_index conserva l'ordine originale nel documento (start + offset nel batch).
-      // user_id è denormalizzato sul chunk per il filtro veloce in fase di retrieval.
-      for (let i = 0; i < batch.length; i++) {
-        await prisma.$executeRaw`
-          INSERT INTO document_chunks (id, document_id, user_id, chunk_index, content, embedding, created_at)
-          VALUES (
-            gen_random_uuid(),
-            ${documentId}::uuid,
-            ${userId}::uuid,
-            ${start + i},
-            ${batch[i]},
-            ${toVectorLiteral(vectors[i])}::vector,
-            now()
-          )
-        `
-      }
-      inserted += batch.length
-
-      // Piccola pausa tra i batch per non saturare il free tier Mistral.
-      if (start + RAG_CONFIG.embedBatchSize < chunks.length) {
-        await sleep(500)
-      }
-    }
+    // Upsert unico con deleteFilter: elimina in modo ATOMICO i vettori esistenti
+    // del documento e reinserisce i nuovi nella stessa transazione (re-ingest
+    // idempotente, nessuna finestra senza dati). Il testo del chunk vive in
+    // metadata.text; user_id/document_id servono al filtro multi-tenant; gli id
+    // deterministici mappano chunk↔record.
+    await store.upsert({
+      indexName: RAG_CONFIG.indexName,
+      vectors: embeddings,
+      metadata: chunks.map((text, i) => ({
+        user_id: userId,
+        document_id: documentId,
+        filename,
+        chunk_index: i,
+        text,
+      })),
+      ids: chunks.map((_, i) => `${documentId}:${i}`),
+      deleteFilter: { document_id: documentId },
+    })
+    const inserted = embeddings.length
     logger.info('[rag:ingest] 3/3 embedding+storage', {
       documentId,
       chunks: inserted,
-      batches: totalBatches,
+      dim: embeddings[0]?.length,
       ms: Date.now() - tEmbed,
     })
 

@@ -1,4 +1,4 @@
-import { SystemMessage, HumanMessage, AIMessage, type BaseMessage } from '@langchain/core/messages'
+import type { ModelMessage } from 'ai'
 import type { RetrievedChunk } from './retrieval'
 
 export interface HistoryMessage {
@@ -34,28 +34,26 @@ function formatContext(chunks: RetrievedChunk[]): string {
   return chunks.map((c, i) => `[${i + 1}] (fonte: ${c.filename})\n${c.content}`).join('\n\n---\n\n')
 }
 
+export interface ChatPrompt {
+  system: string
+  messages: ModelMessage[]
+}
+
 /**
- * Costruisce la sequenza di messaggi per il modello: system prompt + contesto
- * recuperato, storico della conversazione, e la domanda corrente.
+ * Costruisce il prompt per il modello: system prompt + contesto recuperato,
+ * storico della conversazione in ordine cronologico, e la domanda corrente come
+ * ultimo turno utente. Il contesto è iniettato nel system message, non nella
+ * domanda, per tenerlo separato dall'input dell'utente.
  */
-export function buildChatMessages(
+export function buildChatPrompt(
   question: string,
   chunks: RetrievedChunk[],
   history: HistoryMessage[],
-): BaseMessage[] {
-  // Ordine richiesto dai modelli chat: prima le istruzioni + contesto (system),
-  // poi lo storico in ordine cronologico, infine la domanda corrente come ultimo
-  // turno utente. Il contesto è iniettato nel system message, non nella domanda,
-  // per tenerlo separato dall'input dell'utente.
-  const messages: BaseMessage[] = [
-    new SystemMessage(`${SYSTEM_PROMPT}\n\n=== CONTESTO ===\n${formatContext(chunks)}`),
+): ChatPrompt {
+  const system = `${SYSTEM_PROMPT}\n\n=== CONTESTO ===\n${formatContext(chunks)}`
+  const messages: ModelMessage[] = [
+    ...history.map((m) => ({ role: m.role, content: m.content }) as ModelMessage),
+    { role: 'user', content: question },
   ]
-
-  // Mappa lo storico persistito sui tipi di messaggio LangChain (human/ai).
-  for (const m of history) {
-    messages.push(m.role === 'user' ? new HumanMessage(m.content) : new AIMessage(m.content))
-  }
-
-  messages.push(new HumanMessage(question))
-  return messages
+  return { system, messages }
 }

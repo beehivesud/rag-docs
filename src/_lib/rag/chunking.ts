@@ -1,64 +1,30 @@
-import { RecursiveCharacterTextSplitter } from '@langchain/textsplitters'
+import { MDocument, Language } from '@mastra/rag'
 import { RAG_CONFIG } from './models'
 
-interface Section {
-  /** Percorso degli heading che contengono la sezione, es. ["Contratto", "Penali"]. */
-  path: string[]
-  lines: string[]
-}
-
 /**
- * Divide il markdown in sezioni delimitate dagli heading, tracciando per
- * ciascuna il percorso gerarchico (H1 › H2 › …). Le righe dentro i blocchi di
- * codice fenced non vengono interpretate come heading.
- */
-function splitByHeadings(markdown: string): Section[] {
-  const sections: Section[] = [{ path: [], lines: [] }]
-  // stack[level - 1] = titolo dell'heading di quel livello attualmente aperto.
-  let stack: string[] = []
-  let inFence = false
-
-  for (const line of markdown.split('\n')) {
-    if (/^(```|~~~)/.test(line.trim())) inFence = !inFence
-    // \S dopo \s+ rende il confine deterministico (niente backtracking super-lineare).
-    const heading = inFence ? null : /^(#{1,6})\s+(\S.*)$/.exec(line)
-    if (heading) {
-      const level = heading[1].length
-      // Un heading di livello N chiude tutti i livelli più profondi.
-      stack = [...stack.slice(0, level - 1), heading[2].trim()]
-      sections.push({ path: stack, lines: [line] })
-    } else {
-      sections[sections.length - 1].lines.push(line)
-    }
-  }
-  return sections.filter((s) => s.lines.join('\n').trim().length > 0)
-}
-
-/**
- * Divide il markdown in chunk rispettando la struttura del documento: prima
- * per sezioni (heading), poi per lunghezza dentro ogni sezione. Ogni chunk
- * viene prefissato con il percorso degli heading che lo contengono — versione
- * "light" del contextual retrieval: l'embedding e il modello sanno sempre in
- * quale parte del documento si trova il testo, e le citazioni migliorano.
+ * Divide il markdown in chunk con la strategia `recursive` di Mastra applicata al
+ * markdown: taglia prima sui separatori più grossi (heading, paragrafi, righe) e
+ * scende di livello solo quando un blocco supera `maxSize`, così i chunk restano
+ * semanticamente coerenti E limitati in lunghezza (l'embedding non riceve mai un
+ * blocco fuori scala). Gli heading restano inline nel testo, quindi il contesto
+ * di sezione è preservato senza logica custom.
+ *
+ * NB: si è scelto `recursive` e non `markdown`+headers perché quest'ultima ignora
+ * `maxSize` (vedi reference @mastra/rag): una sezione lunga diventerebbe un chunk
+ * fuori scala.
  */
 export async function chunkMarkdown(markdown: string): Promise<string[]> {
-  // Lo splitter "markdown" prova a tagliare prima sui separatori più grossi
-  // (heading, poi paragrafi, poi righe) e scende di livello solo quando un
-  // blocco supera chunkSize: così i chunk restano semanticamente coerenti.
-  const splitter = RecursiveCharacterTextSplitter.fromLanguage('markdown', {
-    chunkSize: RAG_CONFIG.chunkSize, // lunghezza massima (in caratteri) di un chunk
-    chunkOverlap: RAG_CONFIG.chunkOverlap, // coda condivisa tra chunk contigui: evita di spezzare un concetto a metà
+  const chunks = await MDocument.fromMarkdown(markdown).chunk({
+    strategy: 'recursive',
+    language: Language.MARKDOWN,
+    maxSize: RAG_CONFIG.chunkMaxSize,
+    overlap: RAG_CONFIG.chunkOverlap,
   })
 
-  const chunks: string[] = []
-  for (const section of splitByHeadings(markdown)) {
-    const prefix = section.path.length > 0 ? `[${section.path.join(' › ')}]\n` : ''
-    const pieces = await splitter.splitText(section.lines.join('\n'))
-    for (const piece of pieces) {
-      const clean = piece.trim()
+  return (
+    chunks
+      .map((chunk) => chunk.text.trim())
       // Scarta chunk vuoti/di soli spazi: non porterebbero segnale all'embedding.
-      if (clean.length > 0) chunks.push(prefix + clean)
-    }
-  }
-  return chunks
+      .filter((text) => text.length > 0)
+  )
 }

@@ -1,7 +1,7 @@
 import 'server-only'
-import { HumanMessage, SystemMessage } from '@langchain/core/messages'
+import { generateText } from 'ai'
 import { logger } from '@/_lib/logger'
-import { getRewriteModel } from './models'
+import { getLanguageModel, RAG_CONFIG } from './models'
 import type { HistoryMessage } from './chat'
 
 const REWRITE_SYSTEM_PROMPT = `Riscrivi l'ultima domanda dell'utente come domanda autonoma e autosufficiente, risolvendo pronomi e riferimenti impliciti con l'aiuto della conversazione precedente.
@@ -19,10 +19,9 @@ const MAX_TURN_CHARS = 500
 
 /**
  * Condensa una domanda di follow-up in una domanda autonoma prima del
- * retrieval: "e nel secondo caso?" produce un embedding (e un match full-text)
- * inutile, la versione riscritta no. Best-effort: con storico vuoto o in caso
- * di errore restituisce la domanda originale — il retrieval non si blocca mai
- * per colpa della riscrittura.
+ * retrieval: "e nel secondo caso?" produce un embedding inutile, la versione
+ * riscritta no. Best-effort: con storico vuoto o in caso di errore restituisce
+ * la domanda originale — il retrieval non si blocca mai per la riscrittura.
  */
 export async function condenseQuestion(
   question: string,
@@ -39,12 +38,14 @@ export async function condenseQuestion(
       )
       .join('\n')
 
-    const response = await getRewriteModel().invoke([
-      new SystemMessage(REWRITE_SYSTEM_PROMPT),
-      new HumanMessage(`Conversazione:\n${transcript}\n\nUltima domanda: ${question}`),
-    ])
+    const { text } = await generateText({
+      model: getLanguageModel(),
+      temperature: RAG_CONFIG.rewriteTemperature,
+      system: REWRITE_SYSTEM_PROMPT,
+      prompt: `Conversazione:\n${transcript}\n\nUltima domanda: ${question}`,
+    })
 
-    const rewritten = typeof response.content === 'string' ? response.content.trim() : ''
+    const rewritten = text.trim()
     if (rewritten.length === 0) return question
 
     logger.info('[rag:rewrite]', {
