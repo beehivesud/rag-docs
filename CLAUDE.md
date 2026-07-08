@@ -15,12 +15,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `pnpm db:seed` — seed the database with test users (admin + user)
 - `pnpm prisma migrate dev --name <name>` — create and apply a migration
 - `pnpm prisma generate` — regenerate the Prisma client after schema changes (also runs on `postinstall`)
+- `pnpm rag:eval` — offline retrieval eval (recall@k / MRR) over a test dataset
+- `pnpm rag:reingest` — one-off migration of legacy `document_chunks` into the Mastra vector store
 
 No test runner is configured in this repo; do not assume one exists.
 
 ## Architecture
 
-Stack: Next.js 16 App Router, TypeScript (strict), PostgreSQL 17, Prisma ORM 6, Better Auth, TanStack Query, Zod 4, Tailwind 4. This is a production-ready auth + RBAC starter template.
+Stack: Next.js 16 App Router, TypeScript (strict), PostgreSQL 17 (pgvector), Prisma ORM 7, Better Auth, TanStack Query, Zod 4, Tailwind 4. Auth + RBAC starter template with a document-RAG chat built on **Mastra** + **Vercel AI SDK** + **Mistral**.
 
 ### Authentication (dual-mode)
 
@@ -53,6 +55,17 @@ Request flow: route handler → auth guard → Zod validation → service → re
 - `utils/db.ts` — Prisma singleton
 - `logger/` — structured logging via `@beehivesud/beehive-utils`
 - `rbac/` — server-side role checks (alternative to auth-guards)
+- `rag/` — the RAG pipeline (extraction, chunking, embeddings, vector store, retrieval, reranking, chat); public barrel in `rag/index.ts` (see RAG section)
+
+### RAG (chat over documents)
+
+Retrieval-Augmented Generation chat over user-uploaded documents. Stack: **Mastra** (`@mastra/rag` chunking, `@mastra/pg` `PgVector` store), **Vercel AI SDK** (`@ai-sdk/mistral`), **Mistral** (chat, embeddings, OCR). All code in `src/_lib/rag/`.
+
+- **Ingest** (`ingestDocument`, run in `after()` from the upload route): extraction (`extractor.ts` — PDF → Mistral OCR with pdf-parse fallback; text/markdown/csv → UTF-8) → chunking (`chunking.ts` — `recursive` markdown-aware) → embeddings (`embedMany`) → `upsert` into the `doc_chunks` HNSW index (`store.ts`, dim 1024). Idempotent via `deleteFilter`.
+- **Query** (`/api/chat`): follow-up rewrite (`rewrite.ts`) → vector retrieval filtered by `user_id` + optional conversation scope, optional LLM reranking (`retrieval.ts`) → prompt + context (`chat.ts`) → `streamText`.
+- **Multi-tenancy (critical)**: every retrieval ALWAYS filters by `user_id` (vector-store metadata), enforced server-side. Chunks live in the Mastra-managed vector store, NOT in Prisma. Chat sources are returned in the `X-RAG-Sources` response header, so retrieval is deterministic and precedes streaming (no Mastra Agent / vector-query tool).
+
+Full details, design decisions, and trade-offs (dropped hybrid/FTS, reranking cost, why not Workflows/Memory): `docs/rag-architecture.md`.
 
 ### RBAC
 
