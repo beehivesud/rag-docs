@@ -16,6 +16,9 @@ const eslintConfig = defineConfig([
     'next-env.d.ts',
     // Prisma client is generated, not authored — never lint it.
     'src/generated/**',
+    // Skill/tooling scripts vendored by Claude Code — not application source.
+    '.agents/**',
+    '.claude/**',
   ]),
   {
     plugins: { sonarjs, security, zod },

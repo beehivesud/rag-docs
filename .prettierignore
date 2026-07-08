@@ -15,3 +15,7 @@ pnpm-lock.yaml
 # Misc
 .vercel
 public
+
+# Skill/tooling files vendored by Claude Code — reformatting would break skills-lock hashes
+.agents
+.claude
