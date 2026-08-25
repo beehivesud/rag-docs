@@ -1,0 +1,12 @@
+# Pin sulle dipendenze dirette: la build deve dare lo stesso stack a distanza di mesi.
+# Non è un lockfile (le transitive restano libere): quando servirà, uv o pip-tools.
+llama-index-core==0.14.24
+llama-index-llms-mistralai==0.10.2
+llama-index-embeddings-mistralai==0.5.1
+llama-index-vector-stores-postgres==0.8.1
+llama-index-storage-docstore-postgres==0.5.0
+llama-cloud==2.14.1
+fastapi==0.141.1
+uvicorn[standard]==0.52.4
+python-dotenv==1.2.3
+python-multipart==0.0.32

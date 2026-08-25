@@ -1,0 +1,10 @@
+.env
+backend/.venv/
+backend/data/*
+!backend/data/.gitkeep
+__pycache__/
+*.pyc
+
+# Il client di riferimento vive fuori da questo repo: qui sta solo l'API.
+frontend/
+.claude/

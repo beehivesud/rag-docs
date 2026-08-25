@@ -1,0 +1,4 @@
+[
+  {"q": "Quali sono i termini di pagamento previsti dal capitolato?", "expect": ["giorni"]},
+  {"q": "Qual è la durata del contratto?", "expect": ["mesi"]}
+]
